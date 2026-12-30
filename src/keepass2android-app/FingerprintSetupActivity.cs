@@ -78,6 +78,13 @@ namespace keepass2android
     {
       _activityDesign.ApplyTheme();
       base.OnCreate(savedInstanceState);
+      if (App.Kp2a.CurrentDb == null)
+      {
+        //can happen if the activity is restored after the process was killed
+        Finish();
+        return;
+      }
+
       SetContentView(Resource.Layout.fingerprint_setup);
       new Util.InsetListener(FindViewById(Resource.Id.fingerprint_setup_container)).Apply();
 
