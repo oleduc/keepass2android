@@ -17,27 +17,23 @@
 #if !NoNet
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
-using Android.Views;
-using Android.Webkit;
-using Android.Widget;
 using Google.Android.Material.Dialog;
-using Java.Interop;
 using keepass2android.Io;
 
 namespace keepass2android
 {
   /// <summary>
-  /// Dialogs for signing in to Proton Drive
+  /// Dialogs for signing in to Proton Drive. The user enters the credentials in the browser.
   /// </summary>
-  internal class ProtonDriveSignInDialog : IProtonDriveSignInUi
+  internal class ProtonDriveSignInDialog
   {
     private readonly Activity _activity;
     private readonly Action<string> _onSignedIn;
     private readonly Action _onCancel;
-    private Dialog _progressDialog;
 
     /// <param name="onSignedIn">called with the path of the root folder of the account</param>
     public ProtonDriveSignInDialog(Activity activity, Action<string> onSignedIn, Action onCancel)
@@ -47,257 +43,104 @@ namespace keepass2android
       _onCancel = onCancel;
     }
 
-    /// <param name="username">null to let the user enter it</param>
-    public void Show(string username)
+    public void Show()
     {
       var store = new ProtonDriveAccountStore(_activity);
-      var knownUsernames = store.GetUsernames();
-
-      View contents = _activity.LayoutInflater.Inflate(Resource.Layout.protondrivecredentials, null);
-      var userView = contents.FindViewById<AutoCompleteTextView>(Resource.Id.protondrive_user);
-      var passwordView = contents.FindViewById<EditText>(Resource.Id.protondrive_password);
-      var signedInHint = contents.FindViewById<TextView>(Resource.Id.protondrive_signed_in_hint);
-
-      void UpdateHint() => signedInHint.Visibility = knownUsernames.Contains(userView.Text?.Trim()) ? ViewStates.Visible : ViewStates.Gone;
-
-      userView.Adapter = new ArrayAdapter(_activity, Android.Resource.Layout.SimpleListItem1, Android.Resource.Id.Text1, knownUsernames.ToArray());
-      userView.TextChanged += (sender, args) => UpdateHint();
-      userView.Text = username ?? knownUsernames.FirstOrDefault() ?? "";
-      UpdateHint();
-
-      var dialog = new MaterialAlertDialogBuilder(_activity)
-        .SetTitle(Resource.String.enter_protondrive_login_title)
-        .SetView(contents)
-        .SetCancelable(false)
-        .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => { })
-        .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => _onCancel())
-        .Create();
-      dialog.Show();
-      //don't use the handler of the builder because it always closes the dialog
-      dialog.GetButton((int)DialogButtonType.Positive).Click += (sender, args) =>
+      string[] usernames = store.GetUsernames().Where(u => store.Load(u) != null).ToArray();
+      if (usernames.Length == 0)
       {
-        string user = userView.Text?.Trim() ?? "";
-        string password = passwordView.Text ?? "";
-        if (user == "" || user.Contains('/'))
+        ShowSignIn();
+        return;
+      }
+
+      string[] items = usernames.Append(_activity.GetString(Resource.String.protondrive_other_account)).ToArray();
+      new MaterialAlertDialogBuilder(_activity)
+        .SetTitle(Resource.String.protondrive_select_account)
+        .SetItems(items, (sender, args) =>
         {
-          userView.RequestFocus();
-          return;
-        }
-        if (password == "")
-        {
-          if (store.Load(user) == null)
-          {
-            passwordView.RequestFocus();
-            return;
-          }
-          dialog.Dismiss();
-          _onSignedIn(ProtonDriveFileStorage.ProtocolId + "://" + user);
-          return;
-        }
-        dialog.Dismiss();
-        SignIn(user, password);
-      };
+          if (args.Which < usernames.Length)
+            Finish(usernames[args.Which]);
+          else
+            ShowSignIn();
+        })
+        .SetCancelable(false)
+        .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => _onCancel())
+        .Show();
     }
 
-    private async void SignIn(string user, string password)
+    private void Finish(string username)
     {
-      try
-      {
-        ShowProgress();
-        //leave the UI thread, the methods of IProtonDriveSignInUi switch back
-        bool success = await Task.Run(() => new ProtonDriveSignIn(_activity.ApplicationContext).SignInAsync(user, password, this));
-        HideProgress();
-        if (success)
-          _onSignedIn(ProtonDriveFileStorage.ProtocolId + "://" + user);
-        else
-          _onCancel();
-      }
-      catch (Exception e)
-      {
-        Kp2aLog.LogUnexpectedError(e);
-        HideProgress();
-        if (IsActivityGone)
-          return;
-        new MaterialAlertDialogBuilder(_activity)
-          .SetTitle(Resource.String.protondrive_sign_in_failed)
-          .SetMessage(Util.GetErrorMessage(e))
-          .SetCancelable(false)
-          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => Show(user))
-          .Show();
-      }
+      _onSignedIn(ProtonDriveFileStorage.ProtocolId + "://" + username);
+    }
+
+    private void ShowSignIn()
+    {
+      new MaterialAlertDialogBuilder(_activity)
+        .SetTitle(Resource.String.enter_protondrive_login_title)
+        .SetMessage(Resource.String.protondrive_disclaimer)
+        .SetCancelable(false)
+        .SetPositiveButton(Resource.String.protondrive_open_browser, (sender, args) => SignIn())
+        .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => _onCancel())
+        .Show();
     }
 
     private bool IsActivityGone => _activity.IsFinishing || _activity.IsDestroyed;
 
-    private void ShowProgress()
+    private async void SignIn()
     {
+      using var cancellation = new CancellationTokenSource();
+      Dialog waitDialog = new MaterialAlertDialogBuilder(_activity)
+        .SetTitle(Resource.String.enter_protondrive_login_title)
+        .SetMessage(Resource.String.protondrive_waiting_for_browser)
+        .SetCancelable(false)
+        .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => cancellation.Cancel())
+        .Create();
+      waitDialog.Show();
+
+      string username = null;
+      Exception error = null;
+      try
+      {
+        var signIn = new ProtonDriveSignIn(_activity.ApplicationContext);
+        username = await Task.Run(() => signIn.SignInAsync(OpenBrowser, cancellation.Token));
+      }
+      catch (Exception e)
+      {
+        error = e;
+      }
+
+      //the session was stored if the sign-in succeeded, i.e. the user can select the account next time
       if (IsActivityGone)
         return;
-      _progressDialog = new MaterialAlertDialogBuilder(_activity)
-        .SetMessage(Resource.String.progress_title)
-        .SetCancelable(false)
-        .Create();
-      _progressDialog.Show();
-    }
+      waitDialog.Dismiss();
 
-    private void HideProgress()
-    {
-      if (!IsActivityGone)
-        _progressDialog?.Dismiss();
-      _progressDialog = null;
-    }
-
-    /// <summary>
-    /// Shows a dialog on the UI thread. The result is null if the dialog was cancelled.
-    /// </summary>
-    private Task<string> AskUser(Action<TaskCompletionSource<string>> showDialog)
-    {
-      var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-      _activity.RunOnUiThread(() =>
+      if (error == null)
       {
-        try
-        {
-          if (IsActivityGone)
-          {
-            result.TrySetResult(null);
-            return;
-          }
-          HideProgress();
-          showDialog(result);
-        }
-        catch (Exception e)
-        {
-          result.TrySetException(e);
-        }
-      });
-      return result.Task;
-    }
-
-    private void SetResult(TaskCompletionSource<string> result, string value)
-    {
-      if (value != null)
-        ShowProgress();
-      result.TrySetResult(value);
-    }
-
-    private Task<string> AskForText(int titleId, int messageId, Android.Text.InputTypes inputType)
-    {
-      return AskUser(result =>
-      {
-        View contents = _activity.LayoutInflater.Inflate(Resource.Layout.protondriveinput, null);
-        contents.FindViewById<TextView>(Resource.Id.protondrive_input_message).SetText(messageId);
-        var input = contents.FindViewById<EditText>(Resource.Id.protondrive_input);
-        input.InputType = inputType;
-
+        //the browser is probably still in the foreground, so we may not start the next activity on our own
         new MaterialAlertDialogBuilder(_activity)
-          .SetTitle(titleId)
-          .SetView(contents)
+          .SetTitle(Resource.String.enter_protondrive_login_title)
+          .SetMessage(_activity.GetString(Resource.String.protondrive_signed_in, username))
           .SetCancelable(false)
-          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => SetResult(result, input.Text ?? ""))
-          .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => SetResult(result, null))
+          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => Finish(username))
           .Show();
-        input.RequestFocus();
-      });
-    }
-
-    public Task<string> GetSecondFactorCodeAsync(bool previousCodeWasWrong)
-    {
-      return AskForText(Resource.String.protondrive_2fa_title,
-        previousCodeWasWrong ? Resource.String.protondrive_2fa_wrong : Resource.String.protondrive_2fa_message,
-        Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagNoSuggestions);
-    }
-
-    public Task<string> GetMailboxPasswordAsync(bool previousPasswordWasWrong)
-    {
-      return AskForText(Resource.String.protondrive_mailbox_password_title,
-        previousPasswordWasWrong ? Resource.String.protondrive_mailbox_password_wrong : Resource.String.protondrive_mailbox_password_message,
-        Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword);
-    }
-
-    public Task<string> SolveCaptchaAsync(string captchaUrl)
-    {
-      return AskUser(result =>
+      }
+      else if (cancellation.IsCancellationRequested)
+        _onCancel();
+      else
       {
-        var webView = new WebView(_activity);
-        Dialog dialog = null;
-
-        void Finish(string token)
-        {
-          if (result.Task.IsCompleted)
-            return;
-          SetResult(result, token);
-          dialog?.Dismiss();
-          webView.Destroy();
-        }
-
-        webView.Settings.JavaScriptEnabled = true;
-        webView.Settings.DomStorageEnabled = true;
-        webView.Settings.AllowFileAccess = false;
-        webView.Settings.AllowContentAccess = false;
-        webView.SetWebViewClient(new CaptchaWebViewClient());
-        webView.AddJavascriptInterface(new CaptchaInterface(token => _activity.RunOnUiThread(() => Finish(token))), CaptchaInterface.Name);
-
-        var container = new FrameLayout(_activity);
-        int height = (int)(_activity.Resources.DisplayMetrics.HeightPixels * 0.6);
-        container.AddView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, height));
-
-        dialog = new MaterialAlertDialogBuilder(_activity)
-          .SetTitle(Resource.String.protondrive_captcha_title)
-          .SetView(container)
+        Kp2aLog.LogUnexpectedError(error);
+        new MaterialAlertDialogBuilder(_activity)
+          .SetTitle(Resource.String.protondrive_sign_in_failed)
+          .SetMessage(Util.GetErrorMessage(error))
           .SetCancelable(false)
-          .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => Finish(null))
-          .Create();
-        dialog.Show();
-        webView.LoadUrl(captchaUrl);
-      });
-    }
-
-    /// <summary>
-    /// Called by Proton's CAPTCHA page
-    /// </summary>
-    private class CaptchaInterface : Java.Lang.Object
-    {
-      public const string Name = "AndroidInterface";
-
-      private readonly Action<string> _onSolved;
-
-      public CaptchaInterface(Action<string> onSolved)
-      {
-        _onSolved = onSolved;
-      }
-
-      public CaptchaInterface(IntPtr handle, Android.Runtime.JniHandleOwnership transfer)
-        : base(handle, transfer)
-      {
-      }
-
-      [JavascriptInterface]
-      [Export("receiveResponse")]
-      public void ReceiveResponse(string token)
-      {
-        if (!string.IsNullOrEmpty(token))
-          _onSolved?.Invoke(token);
-      }
-
-      [JavascriptInterface]
-      [Export("receiveExpiredResponse")]
-      public void ReceiveExpiredResponse(string token)
-      {
-        //the page lets the user try again
+          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => _onCancel())
+          .Show();
       }
     }
 
-    private class CaptchaWebViewClient : WebViewClient
+    private void OpenBrowser(string url)
     {
-#pragma warning disable CS0672, CS0618 // the replacement requires API level 24
-      public override bool ShouldOverrideUrlLoading(WebView view, string url)
-      {
-        //don't leave the CAPTCHA page, but open links (e.g. privacy policy) in the browser
-        if (url != null && url.StartsWith("https://"))
-          Util.GotoUrl(view.Context, url);
-        return true;
-      }
-#pragma warning restore CS0672, CS0618
+      _activity.StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(url)));
     }
   }
 }

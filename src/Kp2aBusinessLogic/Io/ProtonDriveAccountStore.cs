@@ -24,7 +24,7 @@ using Newtonsoft.Json;
 namespace keepass2android.Io
 {
   /// <summary>
-  /// Everything required to resume a Proton session. The account password is never stored.
+  /// Everything required to resume a Proton session. We don't know the password of the account.
   /// </summary>
   public class ProtonDriveAccount
   {
@@ -33,8 +33,6 @@ namespace keepass2android.Io
     public string UserId { get; set; } = "";
     public string AccessToken { get; set; } = "";
     public string RefreshToken { get; set; } = "";
-    public string[] Scopes { get; set; } = [];
-    public int PasswordMode { get; set; }
 
     /// <summary>
     /// Passphrases of the account keys (derived from the password), by cache key

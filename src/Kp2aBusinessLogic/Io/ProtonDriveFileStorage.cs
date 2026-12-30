@@ -109,11 +109,6 @@ namespace keepass2android.Io
 
     #region paths
 
-    public static string GetAccount(string path)
-    {
-      return SplitPath(path).Account;
-    }
-
     /// <summary>
     /// Splits a path into the account and the names of the folders/file. The latter is empty for the root folder.
     /// </summary>
@@ -169,9 +164,9 @@ namespace keepass2android.Io
         (UserId)account.UserId,
         account.AccessToken,
         account.RefreshToken,
-        account.Scopes,
+        [],
         false,
-        (PasswordMode)account.PasswordMode,
+        PasswordMode.Single,
         null,
         ProtonDriveClientInfo.GetAppVersion(_context),
         new ProtonClientOptions { CacheRepository = new ProtonDriveSessionCache(account.KeyPassphrases) });
@@ -350,7 +345,8 @@ namespace keepass2android.Io
         CanWrite = true,
         DisplayName = name,
         IsDirectory = node is FolderNode,
-        LastModified = revision?.ClaimedModificationTime?.LocalDateTime ?? (revision?.CreationTime ?? node.CreationTime).ToLocalTime(),
+        //the file chooser expects UTC
+        LastModified = revision?.ClaimedModificationTime?.UtcDateTime ?? revision?.CreationTime ?? node.CreationTime,
         Path = path,
         SizeInBytes = revision == null ? 0 : revision.ClaimedSize ?? revision.StorageSize
       };

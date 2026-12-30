@@ -15,32 +15,18 @@
 
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using Android.Content;
 using Newtonsoft.Json.Linq;
 using Proton.Drive.Sdk.Account;
 using Proton.Drive.Sdk.Account.Authentication;
+using Proton.Drive.Sdk.Account.Users;
 using Proton.Sdk.Api;
 using Proton.Sdk.Caching;
 
 namespace keepass2android.Io
 {
-  /// <summary>
-  /// Asks the user for the input which is required during sign-in. All methods return null if the user cancels.
-  /// </summary>
-  public interface IProtonDriveSignInUi
-  {
-    /// <summary>
-    /// Shows Proton's CAPTCHA page and returns the token which it reports after it was solved
-    /// </summary>
-    Task<string?> SolveCaptchaAsync(string captchaUrl);
-    Task<string?> GetSecondFactorCodeAsync(bool previousCodeWasWrong);
-    /// <summary>
-    /// Only required for accounts in two-password mode
-    /// </summary>
-    Task<string?> GetMailboxPasswordAsync(bool previousPasswordWasWrong);
-  }
-
   /// <summary>
   /// Keeps the data which the SDK caches in memory. Only the key passphrases are meant to be stored.
   /// </summary>
@@ -101,91 +87,24 @@ namespace keepass2android.Io
   }
 
   /// <summary>
-  /// The SDK reports that a CAPTCHA is required, but not which one, and it can't send the solution.
-  /// </summary>
-  internal sealed class ProtonDriveHumanVerification
-  {
-    public const int HumanVerificationRequiredCode = 9001;
-    public const int CaptchaValidationFailedCode = 12087;
-
-    private const string TokenHeader = "x-pm-human-verification-token";
-    private const string TokenTypeHeader = "x-pm-human-verification-token-type";
-    private const string CaptchaType = "captcha";
-
-    /// <summary>
-    /// Token which identifies the challenge, null if none was requested or CAPTCHA is not among the offered methods.
-    /// </summary>
-    public string? ChallengeToken { get; private set; }
-
-    /// <summary>
-    /// Only sent once and only with the kind of request for which it was requested, because it can't be used again.
-    /// </summary>
-    public string? Solution { get; set; }
-
-    private string? _challengedPath;
-
-    public DelegatingHandler CreateHandler() => new Handler(this);
-
-    private void ReadChallenge(string body, string? path)
-    {
-      try
-      {
-        JObject response = JObject.Parse(body);
-        int? code = response.Value<int?>("Code");
-        if (code != HumanVerificationRequiredCode)
-        {
-          Kp2aLog.Log("Proton rejected " + path + " with code " + code);
-          return;
-        }
-        _challengedPath = path;
-        ChallengeToken = null;
-        if (response["Details"] is not JObject details)
-          return;
-        bool isCaptcha = details["HumanVerificationMethods"] is not JArray methods
-                         || methods.Any(m => m.Value<string>() == CaptchaType);
-        if (isCaptcha)
-          ChallengeToken = details.Value<string>("HumanVerificationToken");
-      }
-      catch (Newtonsoft.Json.JsonException)
-      {
-        //not an API response
-      }
-    }
-
-    private sealed class Handler(ProtonDriveHumanVerification owner) : DelegatingHandler
-    {
-      protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-      {
-        string? path = request.RequestUri?.AbsolutePath;
-        if (owner.Solution is { } solution && path == owner._challengedPath)
-        {
-          owner.Solution = null;
-          request.Headers.Remove(TokenHeader);
-          request.Headers.Remove(TokenTypeHeader);
-          request.Headers.TryAddWithoutValidation(TokenHeader, solution);
-          request.Headers.TryAddWithoutValidation(TokenTypeHeader, CaptchaType);
-        }
-
-        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
-        {
-          //buffer the content because the SDK has to read it as well
-          await response.Content.LoadIntoBufferAsync(cancellationToken).ConfigureAwait(false);
-          owner.ReadChallenge(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), path);
-        }
-        return response;
-      }
-    }
-  }
-
-  /// <summary>
-  /// Signs in to a Proton account and stores the session
+  /// Signs in to a Proton account using the browser and stores the session. We never get to know the password.
+  /// This works like authViaWeb() in the TypeScript code of the SDK, which is missing in the .NET code.
   /// </summary>
   public class ProtonDriveSignIn
   {
-    private const string CaptchaUrl = "https://drive-api.proton.me/core/v4/captcha?Token=";
-    private const int MaxCaptchaAttempts = 6;
-    private const int UnprocessableEntity = 422;
+    private const string SignInUrl = "https://account.proton.me/desktop/login?app=drive&pv=3#payload=";
+    /// <summary>
+    /// Proton's client ID for third-party apps
+    /// </summary>
+    private const string AuthClientId = "external-drive";
+    private const string ForksPath = "auth/v4/sessions/forks";
+    private const int AccessLimitedCode = 2028;
+    private const int NonceLength = 12;
+    private const int TagLength = 16;
+
+    private static readonly byte[] PayloadAssociatedData = Encoding.UTF8.GetBytes("fork");
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(10);
 
     private readonly Context _context;
     private readonly ProtonDriveAccountStore _store;
@@ -197,139 +116,145 @@ namespace keepass2android.Io
     }
 
     /// <summary>
-    /// Returns false if the user cancelled.
+    /// Returns the name of the account
     /// </summary>
-    public async Task<bool> SignInAsync(string username, string password, IProtonDriveSignInUi ui, CancellationToken cancellationToken = default)
+    /// <param name="openBrowser">called with the URL of the sign-in page</param>
+    public async Task<string> SignInAsync(Action<string> openBrowser, CancellationToken cancellationToken)
     {
+      string appVersion = ProtonDriveClientInfo.GetAppVersion(_context);
+      using HttpClient httpClient = new ProtonClientConfiguration(appVersion).CreateHttpClient(baseAddress: ProtonAccountDefaults.BaseUrl);
+
+      JObject request = await GetAsync(httpClient, ForksPath, cancellationToken).ConfigureAwait(false)
+        ?? throw new IOException("Proton did not accept the sign-in request");
+      string selector = GetString(request, "Selector");
+
+      byte[] encryptionKey = RandomNumberGenerator.GetBytes(32);
+      string payload = $"0:{GetString(request, "UserCode")}:{Convert.ToBase64String(encryptionKey)}:{AuthClientId}";
+      openBrowser(SignInUrl + Uri.EscapeDataString(payload));
+
+      JObject response = await WaitForSignInAsync(httpClient, ForksPath + "/" + Uri.EscapeDataString(selector), cancellationToken)
+        .ConfigureAwait(false);
+
       var cache = new ProtonDriveSessionCache();
-      byte[] passwordBytes = Encoding.UTF8.GetBytes(password);
-
-      ProtonApiSession? session = await BeginSessionAsync(username, passwordBytes, cache, ui, cancellationToken).ConfigureAwait(false);
-      if (session == null)
-        return false;
-
-      bool success = false;
+      var session = ProtonApiSession.Resume(
+        (ProtonSessionId)GetString(response, "UID"),
+        "",
+        default, //not known yet, and not used by the SDK
+        GetString(response, "AccessToken"),
+        GetString(response, "RefreshToken"),
+        [],
+        false,
+        PasswordMode.Single,
+        null,
+        appVersion,
+        new ProtonClientOptions { CacheRepository = cache });
       try
       {
-        success = await CompleteSignInAsync(session, passwordBytes, cache, ui, cancellationToken).ConfigureAwait(false);
-        if (success)
-        {
-          var (accessToken, refreshToken) = await session.TokenCredential.GetTokensAsync(cancellationToken).ConfigureAwait(false);
-          _store.Save(new ProtonDriveAccount
-          {
-            Username = username,
-            SessionId = session.SessionId.ToString(),
-            UserId = session.UserId.ToString(),
-            AccessToken = accessToken,
-            RefreshToken = refreshToken,
-            Scopes = session.Scopes.ToArray(),
-            PasswordMode = (int)session.PasswordMode,
-            KeyPassphrases = cache.GetKeyPassphrases()
-          });
-        }
-        return success;
+        byte[] keyPassphrase = DecryptKeyPassphrase(encryptionKey, GetString(response, "Payload"));
+        return await StoreSessionAsync(session, cache, keyPassphrase, cancellationToken).ConfigureAwait(false);
       }
-      finally
+      catch
       {
-        if (!success)
-          await TryEndSessionAsync(session).ConfigureAwait(false);
+        await TryEndSessionAsync(session).ConfigureAwait(false);
+        throw;
       }
     }
 
-    private async Task<ProtonApiSession?> BeginSessionAsync(string username, byte[] password, ProtonDriveSessionCache cache,
-      IProtonDriveSignInUi ui, CancellationToken cancellationToken)
+    private async Task<string> StoreSessionAsync(ProtonApiSession session, ProtonDriveSessionCache cache, byte[] keyPassphrase,
+      CancellationToken cancellationToken)
     {
-      var humanVerification = new ProtonDriveHumanVerification();
-      var options = new ProtonSessionOptions
-      {
-        CacheRepository = cache,
-        CustomHttpMessageHandlerFactory = humanVerification.CreateHandler
-      };
+      var account = ProtonDriveClientInfo.CreateAccountClient(session);
+      var user = (await account.Api.Users.GetAuthenticatedUserAsync(cancellationToken).ConfigureAwait(false)).User;
+      foreach (var key in user.Keys.Where(k => k.IsActive))
+        await session.SetAccountKeyPassphraseAsync(key.Id.ToString(), keyPassphrase, cancellationToken).ConfigureAwait(false);
 
-      for (int attempt = 0; ; attempt++)
+      //make sure that we can decrypt the user's data
+      var address = await account.GetCurrentUserDefaultAddressAsync(cancellationToken).ConfigureAwait(false);
+      await account.GetAddressPrimaryPrivateKeyAsync(address.Id, cancellationToken).ConfigureAwait(false);
+
+      string username = string.IsNullOrEmpty(user.EmailAddress) ? user.Name : user.EmailAddress;
+      var (accessToken, refreshToken) = await session.TokenCredential.GetTokensAsync(cancellationToken).ConfigureAwait(false);
+      _store.Save(new ProtonDriveAccount
       {
-        try
-        {
-          return await ProtonApiSession.BeginAsync(username, password, ProtonDriveClientInfo.GetAppVersion(_context), options, cancellationToken)
-            .ConfigureAwait(false);
-        }
-        catch (ProtonApiException e) when (e.Code == ProtonDriveHumanVerification.HumanVerificationRequiredCode
-                                           && humanVerification.ChallengeToken != null
-                                           && attempt < MaxCaptchaAttempts)
-        {
-          string? solution = await ui.SolveCaptchaAsync(CaptchaUrl + Uri.EscapeDataString(humanVerification.ChallengeToken))
-            .ConfigureAwait(false);
-          if (solution == null)
-            return null;
-          humanVerification.Solution = solution;
-        }
-        catch (ProtonApiException e) when (e.Code == ProtonDriveHumanVerification.CaptchaValidationFailedCode
-                                           && attempt < MaxCaptchaAttempts)
-        {
-          //wrong or expired solution: Proton sends a new challenge if we try again without one
-          humanVerification.Solution = null;
-        }
-      }
+        Username = username,
+        SessionId = session.SessionId.ToString(),
+        UserId = user.Id.ToString(),
+        AccessToken = accessToken,
+        RefreshToken = refreshToken,
+        KeyPassphrases = cache.GetKeyPassphrases()
+      });
+      return username;
     }
 
-    private async Task<bool> CompleteSignInAsync(ProtonApiSession session, byte[] password, ProtonDriveSessionCache cache,
-      IProtonDriveSignInUi ui, CancellationToken cancellationToken)
+    private static async Task<JObject> WaitForSignInAsync(HttpClient httpClient, string path, CancellationToken cancellationToken)
     {
-      bool previousCodeWasWrong = false;
-      while (session.IsWaitingForSecondFactorCode)
+      var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+      while (stopwatch.Elapsed < SignInTimeout)
       {
-        string? code = await ui.GetSecondFactorCodeAsync(previousCodeWasWrong).ConfigureAwait(false);
-        if (code == null)
-          return false;
+        await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
         try
         {
-          await session.ApplySecondFactorCodeAsync(code.Replace(" ", ""), cancellationToken).ConfigureAwait(false);
+          if (await GetAsync(httpClient, path, cancellationToken).ConfigureAwait(false) is { } response)
+            return response;
         }
-        catch (ProtonApiException e) when (e.TransportCode == UnprocessableEntity)
+        catch (Exception e) when (e is not ProtonApiException && !cancellationToken.IsCancellationRequested)
         {
-          previousCodeWasWrong = true;
+          //Android may block network access while the browser is in the foreground
+          Kp2aLog.Log("Failed to check the state of the Proton sign-in: " + e.Message);
         }
       }
-
-      if (session.PasswordMode == PasswordMode.Single)
-      {
-        await session.ApplyDataPasswordAsync(password, cancellationToken).ConfigureAwait(false);
-        await VerifyKeysAsync(session, cancellationToken).ConfigureAwait(false);
-        return true;
-      }
-
-      bool previousPasswordWasWrong = false;
-      while (true)
-      {
-        string? mailboxPassword = await ui.GetMailboxPasswordAsync(previousPasswordWasWrong).ConfigureAwait(false);
-        if (mailboxPassword == null)
-          return false;
-        await session.ApplyDataPasswordAsync(Encoding.UTF8.GetBytes(mailboxPassword), cancellationToken).ConfigureAwait(false);
-        try
-        {
-          await VerifyKeysAsync(session, cancellationToken).ConfigureAwait(false);
-          return true;
-        }
-        //the SDK throws an exception without a code, or the one of the crypto library, if no key could be unlocked
-        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException || e is ProtonApiException { TransportCode: null, Code: 0 })
-        {
-          Kp2aLog.Log("Could not unlock Proton keys: " + e.Message);
-          previousPasswordWasWrong = true;
-        }
-      }
+      throw new TimeoutException("The sign-in was not completed in time. Please try again.");
     }
 
     /// <summary>
-    /// Makes sure that we can decrypt the user's data
+    /// Returns null if the server can't process the request yet, i.e. the user did not sign in yet
     /// </summary>
-    private static async Task VerifyKeysAsync(ProtonApiSession session, CancellationToken cancellationToken)
+    private static async Task<JObject?> GetAsync(HttpClient httpClient, string path, CancellationToken cancellationToken)
     {
-      var account = ProtonDriveClientInfo.CreateAccountClient(session);
-      var address = await account.GetCurrentUserDefaultAddressAsync(cancellationToken).ConfigureAwait(false);
-      await account.GetAddressPrimaryPrivateKeyAsync(address.Id, cancellationToken).ConfigureAwait(false);
+      using HttpResponseMessage response = await httpClient.GetAsync(path, cancellationToken).ConfigureAwait(false);
+      string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+      JObject json;
+      try
+      {
+        json = JObject.Parse(body);
+      }
+      catch (Newtonsoft.Json.JsonException e)
+      {
+        throw new IOException($"Unexpected response from Proton (HTTP {(int)response.StatusCode})", e);
+      }
+      if (response.IsSuccessStatusCode)
+        return json;
+
+      int code = json.Value<int?>("Code") ?? 0;
+      string? error = json.Value<string>("Error");
+      Kp2aLog.Log($"Proton sign-in: HTTP {(int)response.StatusCode}, code {code}: {error}");
+      if (response.StatusCode == HttpStatusCode.UnprocessableEntity && code != AccessLimitedCode)
+        return null;
+      throw new ProtonApiException(error ?? $"HTTP {(int)response.StatusCode}", (int)response.StatusCode, code);
     }
 
-    internal static async Task TryEndSessionAsync(ProtonApiSession session)
+    private static string GetString(JObject json, string name)
+    {
+      return json.Value<string>(name) ?? throw new IOException("Unexpected response from Proton: no " + name);
+    }
+
+    /// <summary>
+    /// The browser encrypts the passphrase with the key from the URL, i.e. Proton's server can't read it
+    /// </summary>
+    private static byte[] DecryptKeyPassphrase(byte[] encryptionKey, string payload)
+    {
+      byte[] data = Convert.FromBase64String(payload);
+      if (data.Length < NonceLength + TagLength)
+        throw new IOException("Unexpected response from Proton: invalid payload");
+
+      byte[] plain = new byte[data.Length - NonceLength - TagLength];
+      using var aes = new AesGcm(encryptionKey, TagLength);
+      aes.Decrypt(data.AsSpan(0, NonceLength), data.AsSpan(NonceLength, plain.Length), data.AsSpan(data.Length - TagLength), plain,
+        PayloadAssociatedData);
+      return Encoding.UTF8.GetBytes(GetString(JObject.Parse(Encoding.UTF8.GetString(plain)), "keyPassword"));
+    }
+
+    private static async Task TryEndSessionAsync(ProtonApiSession session)
     {
       try
       {

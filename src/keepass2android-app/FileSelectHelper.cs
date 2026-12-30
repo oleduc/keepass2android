@@ -549,8 +549,7 @@ namespace keepass2android
     private void ShowProtonDriveDialog(Activity activity, Util.FileSelectedHandler onStartBrowse, Action onCancel, string defaultPath)
     {
 #if !NoNet
-      string username = defaultPath.EndsWith(_schemeSeparator) ? null : ProtonDriveFileStorage.GetAccount(defaultPath);
-      new ProtonDriveSignInDialog(activity, path => onStartBrowse(path), onCancel).Show(username);
+      new ProtonDriveSignInDialog(activity, path => onStartBrowse(path), onCancel).Show();
 #endif
     }
 
