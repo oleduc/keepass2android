@@ -73,7 +73,7 @@ jobs:
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '9.0.x'
+        dotnet-version: '10.0.x'
 
     - name: Switch to JDK-17
       uses: actions/setup-java@v4
@@ -91,7 +91,7 @@ jobs:
       uses: android-actions/setup-android@v3
       with:
         packages: |
-          platforms;android-35
+          platforms;android-36
           build-tools;35.0.0
           ndk;28.2.13676358
 
@@ -174,14 +174,14 @@ jobs:
         name: keepass2android_${{ matrix.target }}_${{ matrix.flavor }}${{ matrix.donation == 'Billing' && '_GooglePlay' || '' }}
         # the first line is for "apk" target, the second line is for "apk_split" target
         path: |
-          src/keepass2android-app/bin/Release/net9.0-android/publish/*.apk
-          src/keepass2android-app/bin/Release/net9.0-android/*/publish/*.apk
+          src/keepass2android-app/bin/Release/net10.0-android/publish/*.apk
+          src/keepass2android-app/bin/Release/net10.0-android/*/publish/*.apk
 
     - name: Rename apks
       # after updating to .net9, the naming scheme of the output apks has changed. rename them to the old scheme
       # for consistancy with previous releases
       run: |
-        for apk in src/keepass2android-app/bin/Release/net9.0-android/android-*/publish/*-Signed.apk; do
+        for apk in src/keepass2android-app/bin/Release/net10.0-android/android-*/publish/*-Signed.apk; do
           [ -e "$apk" ] || continue # if glob above doesn't return anything, the loop is still executed once 
           arch=$(basename "$(dirname "$(dirname "$apk")")")  # e.g. "android-arm64"
           base=$(basename "$apk" .apk)                      # e.g. "keepass2android.keepass2android_nonet-Signed"
@@ -193,7 +193,7 @@ jobs:
       # same file name as the GitHub version otherwise
       if: matrix.donation == 'Billing'
       run: |
-        for apk in src/keepass2android-app/bin/Release/net9.0-android/publish/*-Signed.apk; do
+        for apk in src/keepass2android-app/bin/Release/net10.0-android/publish/*-Signed.apk; do
           [ -e "$apk" ] || continue
           mv "$apk" "${apk%.apk}-googleplay.apk"
         done
@@ -204,5 +204,5 @@ jobs:
       with:
         draft: true
         files: |
-          src/keepass2android-app/bin/Release/net9.0-android/publish/*.apk
-          src/keepass2android-app/bin/Release/net9.0-android/*/publish/*.apk
+          src/keepass2android-app/bin/Release/net10.0-android/publish/*.apk
+          src/keepass2android-app/bin/Release/net10.0-android/*/publish/*.apk
