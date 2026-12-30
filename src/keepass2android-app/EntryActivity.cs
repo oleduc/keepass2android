@@ -529,10 +529,10 @@ namespace keepass2android
 
       if (PwDefs.IsTanEntry(Entry)
           && prefs.GetBoolean(GetString(Resource.String.TanExpiresOnUse_key), Resources.GetBoolean(Resource.Boolean.TanExpiresOnUse_default))
-          && ((Entry.Expires == false) || Entry.ExpiryTime > DateTime.Now))
+          && ((Entry.Expires == false) || Entry.ExpiryTime > DateTime.UtcNow))
       {
         PwEntry backupEntry = Entry.CloneDeep();
-        Entry.ExpiryTime = DateTime.Now;
+        Entry.ExpiryTime = DateTime.UtcNow;
         Entry.Expires = true;
         Entry.Touch(true);
         RequiresRefresh();

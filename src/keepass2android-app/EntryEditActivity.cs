@@ -853,8 +853,8 @@ namespace keepass2android
         State.Entry.Expires = e.IsChecked;
         if (e.IsChecked)
         {
-          if (State.Entry.ExpiryTime < DateTime.Now)
-            State.Entry.ExpiryTime = DateTime.Now;
+          if (State.Entry.ExpiryTime < DateTime.UtcNow)
+            State.Entry.ExpiryTime = DateTime.UtcNow;
         }
         UpdateExpires();
         State.EntryModified = true;
@@ -1032,7 +1032,7 @@ namespace keepass2android
     {
       var newEntry = templateEntry.CloneDeep();
       newEntry.SetUuid(new PwUuid(true), true); // Create new UUID
-      newEntry.CreationTime = newEntry.LastModificationTime = newEntry.LastAccessTime = DateTime.Now;
+      newEntry.CreationTime = newEntry.LastModificationTime = newEntry.LastAccessTime = DateTime.UtcNow;
       State.EntryInDatabase = newEntry;
     }
 
