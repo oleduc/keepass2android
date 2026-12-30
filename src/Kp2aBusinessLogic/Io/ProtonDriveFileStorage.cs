@@ -22,7 +22,6 @@ using KeePassLib.Utility;
 using Proton.Drive.Sdk;
 using Proton.Drive.Sdk.Account;
 using Proton.Drive.Sdk.Account.Authentication;
-using Proton.Drive.Sdk.Account.Users;
 using Proton.Drive.Sdk.Nodes;
 using Proton.Sdk.Caching;
 using Proton.Sdk.Configuration;
@@ -42,6 +41,24 @@ namespace keepass2android.Io
       string Part(int i) => match.Groups[i].Success ? int.Parse(match.Groups[i].Value).ToString() : "0";
       string channel = versionName.Contains('-') ? "beta" : "stable";
       return $"external-drive-keepass2android@{Part(1)}.{Part(2)}.{Part(3)}-{channel}";
+    }
+
+    public static ProtonApiSession ResumeSession(Context context, string sessionId, string username, string accessToken,
+      string refreshToken, ProtonDriveSessionCache cache)
+    {
+      return ProtonApiSession.Resume(
+        (ProtonSessionId)sessionId,
+        username,
+        //the SDK doesn't use the user id, the scopes and the password mode of a resumed session
+        default,
+        accessToken,
+        refreshToken,
+        [],
+        false,
+        PasswordMode.Single,
+        null,
+        GetAppVersion(context),
+        new ProtonClientOptions { CacheRepository = cache });
     }
 
     public static ProtonAccountClient CreateAccountClient(ProtonApiSession session)
@@ -144,7 +161,8 @@ namespace keepass2android.Io
       lock (_clients)
       {
         ProtonDriveAccount account = _store.Load(username)
-          ?? throw new Exception($"Not signed in to Proton Drive as {username}. Please select Proton Drive as storage type and sign in again.");
+          ?? throw new Exception($"Not signed in to Proton Drive as {username}. "
+                                 + "Please select Proton Drive as storage type and sign in again.");
 
         //the session id changes if the user signed in again
         if (_clients.TryGetValue(username, out var existingClient) && existingClient.SessionId == account.SessionId)
@@ -158,18 +176,8 @@ namespace keepass2android.Io
 
     private ProtonDriveClient CreateDriveClient(ProtonDriveAccount account)
     {
-      var session = ProtonApiSession.Resume(
-        (ProtonSessionId)account.SessionId,
-        account.Username,
-        (UserId)account.UserId,
-        account.AccessToken,
-        account.RefreshToken,
-        [],
-        false,
-        PasswordMode.Single,
-        null,
-        ProtonDriveClientInfo.GetAppVersion(_context),
-        new ProtonClientOptions { CacheRepository = new ProtonDriveSessionCache(account.KeyPassphrases) });
+      var session = ProtonDriveClientInfo.ResumeSession(_context, account.SessionId, account.Username, account.AccessToken,
+        account.RefreshToken, new ProtonDriveSessionCache(account.KeyPassphrases));
 
       session.TokenCredential.TokensRefreshed += (accessToken, refreshToken) =>
       {
@@ -352,9 +360,9 @@ namespace keepass2android.Io
       };
     }
 
-    public string? GetCurrentFileVersionFast(IOConnectionInfo ioc)
+    public string GetCurrentFileVersionFast(IOConnectionInfo ioc)
     {
-      return null;
+      return null!;
     }
 
     public bool CheckForFileChangeFast(IOConnectionInfo ioc, string previousFileVersion)
@@ -462,7 +470,8 @@ namespace keepass2android.Io
     {
     }
 
-    public void PrepareFileUsage(IFileStorageSetupInitiatorActivity activity, IOConnectionInfo ioc, int requestCode, bool alwaysReturnSuccess)
+    public void PrepareFileUsage(IFileStorageSetupInitiatorActivity activity, IOConnectionInfo ioc, int requestCode,
+      bool alwaysReturnSuccess)
     {
       Intent intent = new Intent();
       activity.IocToIntent(intent, ioc);
@@ -517,7 +526,7 @@ namespace keepass2android.Io
     public IOConnectionInfo GetFilePath(IOConnectionInfo folderPath, string filename)
     {
       IOConnectionInfo res = folderPath.CloneDeep();
-      res.Path = CombinePath(res.Path, filename);
+      res.Path = CreateFilePath(res.Path, filename);
       return res;
     }
 

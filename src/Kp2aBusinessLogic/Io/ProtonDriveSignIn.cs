@@ -20,8 +20,6 @@ using System.Text;
 using Android.Content;
 using Newtonsoft.Json.Linq;
 using Proton.Drive.Sdk.Account;
-using Proton.Drive.Sdk.Account.Authentication;
-using Proton.Drive.Sdk.Account.Users;
 using Proton.Sdk.Api;
 using Proton.Sdk.Caching;
 
@@ -121,8 +119,8 @@ namespace keepass2android.Io
     /// <param name="openBrowser">called with the URL of the sign-in page</param>
     public async Task<string> SignInAsync(Action<string> openBrowser, CancellationToken cancellationToken)
     {
-      string appVersion = ProtonDriveClientInfo.GetAppVersion(_context);
-      using HttpClient httpClient = new ProtonClientConfiguration(appVersion).CreateHttpClient(baseAddress: ProtonAccountDefaults.BaseUrl);
+      using HttpClient httpClient = new ProtonClientConfiguration(ProtonDriveClientInfo.GetAppVersion(_context))
+        .CreateHttpClient(baseAddress: ProtonAccountDefaults.BaseUrl);
 
       JObject request = await GetAsync(httpClient, ForksPath, cancellationToken).ConfigureAwait(false)
         ?? throw new IOException("Proton did not accept the sign-in request");
@@ -136,18 +134,9 @@ namespace keepass2android.Io
         .ConfigureAwait(false);
 
       var cache = new ProtonDriveSessionCache();
-      var session = ProtonApiSession.Resume(
-        (ProtonSessionId)GetString(response, "UID"),
-        "",
-        default, //not known yet, and not used by the SDK
-        GetString(response, "AccessToken"),
-        GetString(response, "RefreshToken"),
-        [],
-        false,
-        PasswordMode.Single,
-        null,
-        appVersion,
-        new ProtonClientOptions { CacheRepository = cache });
+      //we don't know the username yet, but the SDK doesn't use it
+      var session = ProtonDriveClientInfo.ResumeSession(_context, GetString(response, "UID"), "", GetString(response, "AccessToken"),
+        GetString(response, "RefreshToken"), cache);
       try
       {
         byte[] keyPassphrase = DecryptKeyPassphrase(encryptionKey, GetString(response, "Payload"));
@@ -178,7 +167,6 @@ namespace keepass2android.Io
       {
         Username = username,
         SessionId = session.SessionId.ToString(),
-        UserId = user.Id.ToString(),
         AccessToken = accessToken,
         RefreshToken = refreshToken,
         KeyPassphrases = cache.GetKeyPassphrases()

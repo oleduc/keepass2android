@@ -546,7 +546,7 @@ namespace keepass2android
 
 
 
-    private void ShowProtonDriveDialog(Activity activity, Util.FileSelectedHandler onStartBrowse, Action onCancel, string defaultPath)
+    private void ShowProtonDriveDialog(Activity activity, Util.FileSelectedHandler onStartBrowse, Action onCancel)
     {
 #if !NoNet
       new ProtonDriveSignInDialog(activity, path => onStartBrowse(path), onCancel).Show();
@@ -570,7 +570,7 @@ namespace keepass2android
       else if (defaultPath.StartsWith("mega://"))
         ShowMegaDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel, defaultPath);
       else if (defaultPath.StartsWith("protondrive://"))
-        ShowProtonDriveDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel, defaultPath);
+        ShowProtonDriveDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel);
       else
       {
         Func<string, Dialog, bool> onOpen = OnOpenButton;

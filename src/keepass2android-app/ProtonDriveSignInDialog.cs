@@ -97,11 +97,11 @@ namespace keepass2android
         .Create();
       waitDialog.Show();
 
-      string username = null;
-      Exception error = null;
+      string? username = null;
+      Exception? error = null;
       try
       {
-        var signIn = new ProtonDriveSignIn(_activity.ApplicationContext);
+        var signIn = new ProtonDriveSignIn(_activity.ApplicationContext!);
         username = await Task.Run(() => signIn.SignInAsync(OpenBrowser, cancellation.Token));
       }
       catch (Exception e)
@@ -121,7 +121,7 @@ namespace keepass2android
           .SetTitle(Resource.String.enter_protondrive_login_title)
           .SetMessage(_activity.GetString(Resource.String.protondrive_signed_in, username))
           .SetCancelable(false)
-          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => Finish(username))
+          .SetPositiveButton(Android.Resource.String.Ok, (sender, args) => Finish(username!))
           .Show();
       }
       else if (cancellation.IsCancellationRequested)

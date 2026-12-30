@@ -30,7 +30,6 @@ namespace keepass2android.Io
   {
     public string Username { get; set; } = "";
     public string SessionId { get; set; } = "";
-    public string UserId { get; set; } = "";
     public string AccessToken { get; set; } = "";
     public string RefreshToken { get; set; } = "";
 
@@ -53,7 +52,8 @@ namespace keepass2android.Io
     private const int TagLengthBits = 128;
 
     private readonly Context _context;
-    private readonly object _lock = new();
+    //static because there can be several instances
+    private static readonly object _lock = new();
 
     public ProtonDriveAccountStore(Context context)
     {
