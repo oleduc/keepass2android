@@ -1,0 +1,29 @@
+<Project>
+  <!-- Common settings for the projects which compile the Proton Drive SDK from the submodules.
+       The SDK depends on Proton.Cryptography, which is not available on nuget.org. We therefore compile
+       the sources of both instead of using the project files of the submodules. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Version of the SDK (tag cs/v... of the submodule). This is sent to the Proton API. -->
+    <Version>0.39.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- third party code: don't report warnings -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningLevel>0</WarningLevel>
+    <RunAnalyzers>false</RunAnalyzers>
+    <ProtonSdkDir>$(MSBuildThisFileDirectory)sdk/</ProtonSdkDir>
+    <ProtonCryptoDir>$(MSBuildThisFileDirectory)dotnet-crypto/</ProtonCryptoDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Diagnostics.CodeAnalysis" />
+    <Using Include="System.Runtime.InteropServices" />
+    <Using Include="System.Security" />
+    <Using Include="System.Security.Cryptography" />
+    <Using Include="System.Text" />
+  </ItemGroup>
+</Project>

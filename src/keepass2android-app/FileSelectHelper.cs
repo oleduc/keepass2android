@@ -546,6 +546,14 @@ namespace keepass2android
 
 
 
+    private void ShowProtonDriveDialog(Activity activity, Util.FileSelectedHandler onStartBrowse, Action onCancel, string defaultPath)
+    {
+#if !NoNet
+      string username = defaultPath.EndsWith(_schemeSeparator) ? null : ProtonDriveFileStorage.GetAccount(defaultPath);
+      new ProtonDriveSignInDialog(activity, path => onStartBrowse(path), onCancel).Show(username);
+#endif
+    }
+
     public void PerformManualFileSelect(string defaultPath)
     {
       if (defaultPath.StartsWith("sftp://"))
@@ -562,6 +570,8 @@ namespace keepass2android
         ShowOwncloudDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel, defaultPath, "nextcloud");
       else if (defaultPath.StartsWith("mega://"))
         ShowMegaDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel, defaultPath);
+      else if (defaultPath.StartsWith("protondrive://"))
+        ShowProtonDriveDialog(_activity, ReturnFileOrStartFileChooser, ReturnCancel, defaultPath);
       else
       {
         Func<string, Dialog, bool> onOpen = OnOpenButton;
@@ -795,7 +805,8 @@ namespace keepass2android
       return ioc.Path.StartsWith("http")
              || ioc.Path.StartsWith("ftp")
              || ioc.Path.StartsWith("sftp")
-             || ioc.Path.StartsWith("mega");
+             || ioc.Path.StartsWith("mega")
+             || ioc.Path.StartsWith("protondrive");
 
     }
 

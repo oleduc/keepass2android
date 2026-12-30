@@ -25,6 +25,8 @@
     <ProjectReference Include="..\KeePassLib2Android\KeePassLib2Android.csproj" />
     <ProjectReference Include="..\KP2AKdbLibraryBinding\KP2AKdbLibraryBinding.csproj" />
     <ProjectReference Include="..\Kp2aPasskey.Core\Kp2aPasskey.Core.csproj" />
+    <ProjectReference Include="..\ProtonDrive\ProtonDriveSdk\ProtonDriveSdk.csproj" Condition="'$(Flavor)'!='NoNet'" />
+    <ProjectReference Include="..\ProtonDrive\ProtonDriveSdk.Account\ProtonDriveSdk.Account.csproj" Condition="'$(Flavor)'!='NoNet'" />
     <ProjectReference Include="..\TwofishCipher\TwofishCipher.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -37,6 +39,15 @@
   <None Remove="Io/MegaFileStorage.cs" />
   <Compile Remove="Io/MegaFileStorage.cs" />
   <Content Remove="Io/MegaFileStorage.cs" />
+  <None Remove="Io/ProtonDriveAccountStore.cs" />
+  <Compile Remove="Io/ProtonDriveAccountStore.cs" />
+  <Content Remove="Io/ProtonDriveAccountStore.cs" />
+  <None Remove="Io/ProtonDriveSignIn.cs" />
+  <Compile Remove="Io/ProtonDriveSignIn.cs" />
+  <Content Remove="Io/ProtonDriveSignIn.cs" />
+  <None Remove="Io/ProtonDriveFileStorage.cs" />
+  <Compile Remove="Io/ProtonDriveFileStorage.cs" />
+  <Content Remove="Io/ProtonDriveFileStorage.cs" />
 </ItemGroup>
 
 <Import Project="Io/GenerateSecrets.targets" />

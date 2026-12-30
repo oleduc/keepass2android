@@ -750,6 +750,18 @@
   <ItemGroup>
     <AndroidNativeLibrary Include="..\java\argon2\libs\x86_64\libargon2.so" Link="x86_64\libargon2.so" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Flavor)'!='NoNet'">
+    <AndroidNativeLibrary Include="..\ProtonDrive\libs\arm64-v8a\libproton_crypto.so" Link="arm64-v8a\libproton_crypto.so" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Flavor)'!='NoNet'">
+    <AndroidNativeLibrary Include="..\ProtonDrive\libs\armeabi-v7a\libproton_crypto.so" Link="armeabi-v7a\libproton_crypto.so" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Flavor)'!='NoNet'">
+    <AndroidNativeLibrary Include="..\ProtonDrive\libs\x86\libproton_crypto.so" Link="x86\libproton_crypto.so" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Flavor)'!='NoNet'">
+    <AndroidNativeLibrary Include="..\ProtonDrive\libs\x86_64\libproton_crypto.so" Link="x86_64\libproton_crypto.so" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.4.2.3" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Core" Version="1.4.2.3" />

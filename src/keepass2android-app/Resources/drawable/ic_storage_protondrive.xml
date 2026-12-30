@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generic icon: Proton does not allow third-party apps to use its logos -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FF607D8B"
+      android:pathData="M6,19 C3.24,19 1,16.76 1,14 C1,11.53 2.8,9.47 5.17,9.07 C6.13,6.68 8.47,5 11.2,5 C14.52,5 17.27,7.48 17.7,10.69 C17.8,10.68 17.9,10.67 18,10.67 C20.3,10.67 22.17,12.54 22.17,14.83 C22.17,17.13 20.3,19 18,19 Z" />
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M9,12 h6 v4.5 h-6 z M10,12 v-1.5 a2,2 0 0 1 4,0 v1.5 h-1 v-1.5 a1,1 0 0 0 -2,0 v1.5 z" />
+</vector>

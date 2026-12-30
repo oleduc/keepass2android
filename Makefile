@@ -142,6 +142,7 @@ endif
 ifeq ($(detected_OS),Windows)
   to_win_path=$(subst /,\,$(1))
   to_posix_path=$(subst \,/,$(1))
+  to_native_path=$(subst /,\,$(1))
   define remove_dir
     if exist $(1) ( $(RM) $(1) )
   endef
@@ -149,6 +150,7 @@ ifeq ($(detected_OS),Windows)
     $(foreach file,$(call to_win_path,$(1)), IF EXIST $(file) ( $(RMFILE) $(file) ) & )
   endef
 else
+  to_native_path=$(1)
   define remove_dir
     $(RM) $(1)
   endef
@@ -167,10 +169,22 @@ $(info )
 NATIVE_COMPONENTS := argon2
 NATIVE_CLEAN_TARGETS := clean_argon2
 
+# Proton Drive is not available in the NoNet flavor
+ifneq ($(Flavor),NoNet)
+  NATIVE_COMPONENTS += proton_crypto
+  NATIVE_CLEAN_TARGETS += clean_proton_crypto
+endif
+
 OUTPUT_argon2 = src/java/argon2/libs/armeabi-v7a/libargon2.so \
 	src/java/argon2/libs/arm64-v8a/libargon2.so \
 	src/java/argon2/libs/x86/libargon2.so \
 	src/java/argon2/libs/x86_64/libargon2.so
+
+PROTON_CRYPTO_DIR := src/ProtonDrive/dotnet-crypto/src/rust/proton-crypto-ffi
+OUTPUT_proton_crypto = src/ProtonDrive/libs/armeabi-v7a/libproton_crypto.so \
+	src/ProtonDrive/libs/arm64-v8a/libproton_crypto.so \
+	src/ProtonDrive/libs/x86/libproton_crypto.so \
+	src/ProtonDrive/libs/x86_64/libproton_crypto.so
 
 JAVA_COMPONENTS := \
 	JavaFileStorageTest-AS \
@@ -251,6 +265,15 @@ argon2: $(OUTPUT_argon2)
 $(OUTPUT_argon2): $(wildcard src/java/argon2/phc-winner-argon2/src/*)  $(wildcard src/java/argon2/phc-winner-argon2/src/blake2/*)
 	cd src/java/argon2 && $(ANDROID_NDK_ROOT)/ndk-build
 
+# Requires Rust, the Android targets and cargo-ndk:
+#   rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+#   cargo install cargo-ndk --locked
+proton_crypto: $(OUTPUT_proton_crypto)
+# The submodule doesn't contain a lock file, so we use our own one to get the same dependencies in each build
+$(OUTPUT_proton_crypto): src/ProtonDrive/Cargo.lock $(PROTON_CRYPTO_DIR)/Cargo.toml $(wildcard $(PROTON_CRYPTO_DIR)/src/*.rs)
+	$(CP) $(call to_native_path,src/ProtonDrive/Cargo.lock) $(call to_native_path,$(PROTON_CRYPTO_DIR)/Cargo.lock)
+	cd $(PROTON_CRYPTO_DIR) && cargo ndk -t armeabi-v7a -t arm64-v8a -t x86 -t x86_64 --platform 21 -o ../../../../libs build --release --locked
+
 ##### Java Dependencies
 
 java: $(JAVA_COMPONENTS)
@@ -317,6 +340,9 @@ build_all: dotnetbuild
 clean_native: $(NATIVE_CLEAN_TARGETS)
 clean_argon2:
 	cd src/java/argon2 && $(ANDROID_NDK_ROOT)/ndk-build clean
+clean_proton_crypto:
+	cd $(PROTON_CRYPTO_DIR) && cargo clean
+	$(call remove_dir,$(call to_native_path,src/ProtonDrive/libs))
 
 clean_java: $(JAVA_CLEAN_TARGETS)
 clean_JavaFileStorageTest-AS:

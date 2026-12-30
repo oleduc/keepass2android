@@ -647,6 +647,19 @@
   <string name="filestoragename_sftp">SFTP (SSH File Transfer)</string>
   <string name="filestoragename_mega">MEGA</string>
   <string name="filestoragehelp_mega">Please note: Keepass2Android must download the list of all files in your Mega account to work properly. For this reason, accessing accounts with many files might be slow.</string>
+  <string name="filestoragename_protondrive">Proton Drive (unofficial)</string>
+  <string name="filestoragehelp_protondrive">This is a third-party application not officially supported by Proton. Support for Proton Drive is experimental. Please make sure you have a backup of your database.</string>
+  <string name="enter_protondrive_login_title">Sign in to your Proton account</string>
+  <string name="protondrive_disclaimer">This is a third-party application not officially supported by Proton. Your password is only used for signing in and is not stored.</string>
+  <string name="protondrive_signed_in_hint">You are signed in to this account. Leave the password empty to continue with the existing session.</string>
+  <string name="protondrive_sign_in_failed">Sign-in failed</string>
+  <string name="protondrive_captcha_title">Human verification</string>
+  <string name="protondrive_2fa_title">Two-factor authentication</string>
+  <string name="protondrive_2fa_message">Enter the code from your authenticator app or a recovery code. Security keys are not supported.</string>
+  <string name="protondrive_2fa_wrong">The code was not accepted. Please try again.</string>
+  <string name="protondrive_mailbox_password_title">Second password</string>
+  <string name="protondrive_mailbox_password_message">Your account uses two-password mode. Enter the second password (mailbox password).</string>
+  <string name="protondrive_mailbox_password_wrong">Your data could not be decrypted with this password. Please try again.</string>
   <string name="filestoragename_content">System file picker</string>
   <string name="filestorage_setup_title">File access initialization</string>
   <string name="database_location">Database location</string>
@@ -825,6 +838,7 @@
   <string-array name="ChangeLog_1_17_net">
     <item>Sftp: attempt to connect to each resolved address of a domain</item>
     <item>Implemented hashcash to make the Mega integration work again</item>
+    <item>Added experimental support for Proton Drive</item>
 
     </string-array>
   <string-array name="ChangeLog_1_17">

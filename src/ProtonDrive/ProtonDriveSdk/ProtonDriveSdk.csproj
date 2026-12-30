@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../ProtonDriveSdk.props" />
+  <ItemGroup>
+    <Compile Include="$(ProtonSdkDir)client/cs/src/Proton.Sdk/**/*.cs" Exclude="**/obj/**;**/bin/**" LinkBase="Proton.Sdk" />
+    <Compile Include="$(ProtonSdkDir)client/cs/src/Proton.Drive.Sdk/**/*.cs" Exclude="**/obj/**;**/bin/**;$(ProtonSdkDir)client/cs/src/Proton.Drive.Sdk/Search/**" LinkBase="Proton.Drive.Sdk" />
+    <Compile Include="$(ProtonCryptoDir)src/dotnet/**/*.cs" Exclude="**/obj/**;**/bin/**" LinkBase="Proton.Cryptography" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.IO.RecyclableMemoryStream" Version="4.0.1" />
+    <PackageReference Include="Polly" Version="8.9.1" />
+    <PackageReference Include="System.Numerics.Tensors" Version="11.0.0" />
+  </ItemGroup>
+</Project>

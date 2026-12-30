@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- This can't be part of ProtonDriveSdk.csproj because both contain a class SecretsSerializerContext,
+       which leads to name collisions in the generated JSON code. -->
+  <Import Project="../ProtonDriveSdk.props" />
+  <ItemGroup>
+    <Compile Include="$(ProtonSdkDir)incubating/account/cs/src/**/*.cs" Exclude="**/obj/**;**/bin/**" LinkBase="Proton.Drive.Sdk.Account" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ProtonDriveSdk/ProtonDriveSdk.csproj" />
+  </ItemGroup>
+</Project>

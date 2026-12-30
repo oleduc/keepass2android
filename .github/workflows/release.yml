@@ -128,6 +128,12 @@ jobs:
     # ------------------------------------------------------------------
     # Native / Java build
     # ------------------------------------------------------------------
+    - name: Install Rust targets (for Proton Drive)
+      shell: cmd
+      run: |
+        rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+        cargo install cargo-ndk --version 4.1.2 --locked
+
     - name: Build native dependencies
       shell: cmd
       run: |
