@@ -150,7 +150,8 @@ namespace keepass2android
                                       new AddTemplateEntries(App.Kp2a, new ActionOnOperationFinished(App.Kp2a,
                                           delegate
                                           {
-                                            pref.Enabled = false;
+                                            //this callback runs in a background thread
+                                            App.Kp2a.UiThreadHandler.Post(() => pref.Enabled = false);
                                           })));
             pt.Run();
           };
@@ -420,8 +421,10 @@ namespace keepass2android
             App.Kp2a.ShowMessage(context, message, MessageSeverity.Error);
             return;
           }
-          preferenceChangeEventArgs.Preference.Summary =
-                      CipherPool.GlobalPool.GetCipher(db.KpDatabase.DataCipherUuid).DisplayName;
+          //this callback runs in a background thread
+          App.Kp2a.UiThreadHandler.Post(() =>
+            preferenceChangeEventArgs.Preference.Summary =
+              CipherPool.GlobalPool.GetCipher(db.KpDatabase.DataCipherUuid).DisplayName);
         }));
         BlockingOperationStarter pt = new BlockingOperationStarter(App.Kp2a, save);
         pt.Run();
@@ -1311,7 +1314,8 @@ namespace keepass2android
             App.Kp2a.ShowMessage(context, message, MessageSeverity.Error);
             return;
           }
-          UpdateKdfScreen();
+          //this callback runs in a background thread
+          App.Kp2a.UiThreadHandler.Post(UpdateKdfScreen);
 
         }));
         BlockingOperationStarter pt = new BlockingOperationStarter(App.Kp2a, save);
