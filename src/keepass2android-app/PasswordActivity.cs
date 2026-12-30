@@ -1436,6 +1436,13 @@ namespace keepass2android
 
     }
 
+    private bool IsDeviceSecure()
+    {
+      var keyguardManager = (KeyguardManager)GetSystemService(Context.KeyguardService)!;
+      //IsDeviceSecure is only available since Android 6
+      return (int)Build.VERSION.SdkInt >= 23 ? keyguardManager.IsDeviceSecure : keyguardManager.IsKeyguardSecure;
+    }
+
     private void PerformLoadDatabaseWithCompositeKey(CompositeKey compositeKey)
     {
       CheckBox cbQuickUnlock = (CheckBox)FindViewById(Resource.Id.enable_quickunlock);
@@ -1443,7 +1450,7 @@ namespace keepass2android
         throw new NullPointerException("cpQuickUnlock");
       App.Kp2a.SetQuickUnlockEnabled(cbQuickUnlock.Checked);
       App.Kp2a.ScreenLockWasEnabledWhenOpeningDatabase =
-          (((KeyguardManager)GetSystemService(Context.KeyguardService)!)!).IsDeviceSecure;
+          IsDeviceSecure();
       App.Kp2a.QuickUnlockBlockedWhenDeviceNotSecureWhenOpeningDatabase = PreferenceManager.GetDefaultSharedPreferences(this)
           .GetBoolean(GetString(Resource.String.QuickUnlockBlockedWhenDeviceNotSecure_key), true);
 

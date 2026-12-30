@@ -25,20 +25,28 @@ namespace keepass2android
 {
   public static class NetworkUtils
   {
+    private static bool IsConnectedToWifi(ConnectivityManager connectivityManager)
+    {
+      //ActiveNetwork is only available since Android 6
+      if ((int)Build.VERSION.SdkInt < 23)
+      {
+        NetworkInfo networkInfo = connectivityManager.ActiveNetworkInfo;
+        return networkInfo != null && networkInfo.IsConnected && networkInfo.Type == ConnectivityType.Wifi;
+      }
+
+      Network network = connectivityManager.ActiveNetwork;
+      if (network == null)
+        return false;
+
+      return connectivityManager.GetNetworkCapabilities(network)?.HasTransport(TransportType.Wifi) == true;
+    }
+
     // returns true if the device is connected to one of the allowed SSIDs or - if the list is empty - if the device is connected to any Wi-Fi network.
     public static bool IsAllowedNetwork(Context context, List<string> allowedSSIDs)
     {
 
       var connectivityManager = (ConnectivityManager)context.GetSystemService(Context.ConnectivityService);
-      Network network = connectivityManager.ActiveNetwork;
-      if (network == null)
-        return false;
-
-      NetworkCapabilities capabilities = connectivityManager.GetNetworkCapabilities(network);
-      if (capabilities == null)
-        return false;
-
-      if (capabilities.HasTransport(TransportType.Wifi))
+      if (IsConnectedToWifi(connectivityManager))
       {
         if (ContextCompat.CheckSelfPermission(context, Manifest.Permission.AccessFineLocation) !=
             Android.Content.PM.Permission.Granted)
