@@ -90,7 +90,12 @@ namespace keepass2android.services
 
       }
       if (query != null)
-        outputFields.TryAdd(PwDefs.UrlField, query.WebDomain);
+      {
+        if (!string.IsNullOrEmpty(query.WebDomain))
+          outputFields.TryAdd(PwDefs.UrlField, query.WebDomain);
+        else //same field as used by Util.SetNextFreeUrlField()
+          outputFields.TryAdd("AndroidApp1", query.PackageNameWithPseudoSchema);
+      }
 
       JSONObject jsonOutput = new JSONObject(outputFields);
       var jsonOutputStr = jsonOutput.ToString();
