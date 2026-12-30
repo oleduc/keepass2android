@@ -106,6 +106,7 @@ namespace keepass2android.Io
   internal sealed class ProtonDriveHumanVerification
   {
     public const int HumanVerificationRequiredCode = 9001;
+    public const int CaptchaValidationFailedCode = 12087;
 
     private const string TokenHeader = "x-pm-human-verification-token";
     private const string TokenTypeHeader = "x-pm-human-verification-token-type";
@@ -115,17 +116,28 @@ namespace keepass2android.Io
     /// Token which identifies the challenge, null if none was requested or CAPTCHA is not among the offered methods.
     /// </summary>
     public string? ChallengeToken { get; private set; }
+
+    /// <summary>
+    /// Only sent once and only with the kind of request for which it was requested, because it can't be used again.
+    /// </summary>
     public string? Solution { get; set; }
+
+    private string? _challengedPath;
 
     public DelegatingHandler CreateHandler() => new Handler(this);
 
-    private void ReadChallenge(string body)
+    private void ReadChallenge(string body, string? path)
     {
       try
       {
         JObject response = JObject.Parse(body);
-        if (response.Value<int?>("Code") != HumanVerificationRequiredCode)
+        int? code = response.Value<int?>("Code");
+        if (code != HumanVerificationRequiredCode)
+        {
+          Kp2aLog.Log("Proton rejected " + path + " with code " + code);
           return;
+        }
+        _challengedPath = path;
         ChallengeToken = null;
         if (response["Details"] is not JObject details)
           return;
@@ -144,8 +156,10 @@ namespace keepass2android.Io
     {
       protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
       {
-        if (owner.Solution is { } solution)
+        string? path = request.RequestUri?.AbsolutePath;
+        if (owner.Solution is { } solution && path == owner._challengedPath)
         {
+          owner.Solution = null;
           request.Headers.Remove(TokenHeader);
           request.Headers.Remove(TokenTypeHeader);
           request.Headers.TryAddWithoutValidation(TokenHeader, solution);
@@ -157,7 +171,7 @@ namespace keepass2android.Io
         {
           //buffer the content because the SDK has to read it as well
           await response.Content.LoadIntoBufferAsync(cancellationToken).ConfigureAwait(false);
-          owner.ReadChallenge(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+          owner.ReadChallenge(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), path);
         }
         return response;
       }
@@ -170,7 +184,7 @@ namespace keepass2android.Io
   public class ProtonDriveSignIn
   {
     private const string CaptchaUrl = "https://drive-api.proton.me/core/v4/captcha?Token=";
-    private const int MaxCaptchaAttempts = 3;
+    private const int MaxCaptchaAttempts = 6;
     private const int UnprocessableEntity = 422;
 
     private readonly Context _context;
@@ -248,6 +262,12 @@ namespace keepass2android.Io
           if (solution == null)
             return null;
           humanVerification.Solution = solution;
+        }
+        catch (ProtonApiException e) when (e.Code == ProtonDriveHumanVerification.CaptchaValidationFailedCode
+                                           && attempt < MaxCaptchaAttempts)
+        {
+          //wrong or expired solution: Proton sends a new challenge if we try again without one
+          humanVerification.Solution = null;
         }
       }
     }
