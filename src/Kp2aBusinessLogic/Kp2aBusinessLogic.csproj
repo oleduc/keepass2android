@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0-android</TargetFramework>
+    <TargetFramework>net10.0-android</TargetFramework>
     <SupportedOSPlatformVersion>21</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -41,6 +41,7 @@
 
 <Import Project="Io/GenerateSecrets.targets" />
 <ItemGroup>
+<Compile Remove="Io/DropboxFileStorage.g.cs" />
 <Compile Include="Io/DropboxFileStorage.g.cs" />
 </ItemGroup>
 

@@ -87,6 +87,10 @@ namespace keepass2android
     public const Result ExitLockByTimeout = Result.FirstUser + 11;
 
     public const string AndroidAppScheme = "androidapp://";
+    /// <summary>
+    /// Prefix of the fields which contain the URLs of Android apps. It is followed by a number.
+    /// </summary>
+    public const string AndroidAppFieldPrefix = "AndroidApp";
 
 
     public const string TagsKey = "@tags";

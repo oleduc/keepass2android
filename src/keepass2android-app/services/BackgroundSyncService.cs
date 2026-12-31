@@ -54,7 +54,7 @@ namespace keepass2android.services
       if (intent?.Action == ActionStop)
       {
         Log.Debug(Tag, "OnStartCommand: STOP");
-        StopForeground(StopForegroundFlags.Remove);
+        ServiceCompat.StopForeground(this, ServiceCompat.StopForegroundRemove);
         StopSelf();
         return StartCommandResult.NotSticky;
       }
@@ -71,7 +71,7 @@ namespace keepass2android.services
       catch (Exception ex)
       {
         Log.Error(Tag, ex.ToString());
-        StopForeground(StopForegroundFlags.Remove);
+        ServiceCompat.StopForeground(this, ServiceCompat.StopForegroundRemove);
         StopSelf();
         return StartCommandResult.NotSticky;
       }
@@ -165,7 +165,7 @@ namespace keepass2android.services
     {
       CloseNotification();
       StopSelf();
-      StopForeground(StopForegroundFlags.Remove);
+      ServiceCompat.StopForeground(this, ServiceCompat.StopForegroundRemove);
     }
 
     private void CloseNotification()

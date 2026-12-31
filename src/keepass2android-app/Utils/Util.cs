@@ -969,7 +969,7 @@ namespace keepass2android
 
     public static void SetNextFreeUrlField(PwEntry entry, string url)
     {
-      string prefix = url.StartsWith(KeePass.AndroidAppScheme) ? "AndroidApp" : "KP2A_URL_";
+      string prefix = url.StartsWith(KeePass.AndroidAppScheme) ? KeePass.AndroidAppFieldPrefix : "KP2A_URL_";
       int c = 1;
       while (entry.Strings.Get(prefix + c) != null)
       {

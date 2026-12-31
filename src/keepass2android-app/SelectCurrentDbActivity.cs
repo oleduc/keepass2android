@@ -292,6 +292,25 @@ namespace keepass2android
 
       gridView.Adapter = _adapter;
 
+      ProcessIntent();
+    }
+
+    /// <summary>
+    /// Called instead of OnCreate if there is an instance of this activity already, e.g. because the app was used before.
+    /// </summary>
+    protected override void OnNewIntent(Intent intent)
+    {
+      base.OnNewIntent(intent);
+      Intent = intent;
+      _waitingForSharedFileChoice = false;
+
+      //keep the current task if the new intent doesn't come with one
+      AppTask = AppTask.CreateFromBundle(intent.Extras, AppTask);
+      ProcessIntent();
+    }
+
+    private void ProcessIntent()
+    {
       if (!string.IsNullOrEmpty(Intent.GetStringExtra(Util.KeyFilename)))
       {
         IOConnectionInfo ioc = new IOConnectionInfo();
